@@ -1,4 +1,4 @@
-# [Spieltitel]
+# Dein Einkauf
 
 Ein Point-and-Click-Spiel für Kinder von 7 bis 12 Jahren im Migros-Szenario «Sortimentsvielfalt». Entstanden im Kurs VISUA05 (Visualisieren V, HS26) an der FHGR.
 
