@@ -714,7 +714,7 @@ function zeichneStartbildschirm() {
     const x = 150 + i * 150, y = 470 + Math.sin(zeit * 3 + i) * 14;
     zeichneBild('p:' + n, x - 48, y - 48, 96, 96, anzeigeName(n));
   });
-  textMitRand('Einkaufszettel', BREITE / 2, 190 + Math.sin(zeit * 2) * 6, 96, '#ffe066');
+  textMitRand('Dein Einkauf', BREITE / 2, 190 + Math.sin(zeit * 2) * 6, 96, '#ffe066');
   textMitRand('Finde alle Sachen vom Zettel im Regal!', BREITE / 2, 300, 32);
   zeichneButton('Start', 620);
 }
