@@ -3,14 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Einkaufszettel</title>
+<title>Dein Einkauf</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #24435f; }
+  html, body {
+    margin: 0; height: 100%; background: #24435f;
+    touch-action: manipulation;          /* kein Doppeltipp-Zoom */
+    overscroll-behavior: none;           /* kein Wegziehen/Scrollen der Seite */
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;         /* kein Menü bei langem Drücken (iOS) */
+    -webkit-tap-highlight-color: transparent;
+  }
   body { display: flex; align-items: center; justify-content: center; overflow: hidden; }
   canvas {
     display: block;
-    width: min(100vw, 150vh);   /* Seitenverhältnis 3:2 bleibt erhalten */
+    width: min(100vw, 150vh);   /* passt sich an, Seitenverhältnis 3:2 bleibt erhalten */
     height: auto;
+    aspect-ratio: 3 / 2;
     background: #000;
     touch-action: manipulation;
   }
@@ -54,7 +62,7 @@ const WAGEN_KORB = { x: 58, y: 22, abstandX: 32, abstandY: 18, proReihe: 4 };
 const raster = (xs, ys) => ys.flatMap(y => xs.map(x => [x, y]));
 
 // Zeitbalken (nur Level mit Zeitlimit)
-const ZEITBALKEN = { x: 320, y: 16, breite: 680, hoehe: 20 };
+const ZEITBALKEN = { x: 320, y: 16, breite: 630, hoehe: 20 };
 
 // Töne (fehlt eine Datei, bleibt es einfach still)
 const SOUNDS = {
@@ -67,6 +75,10 @@ const LAUTSTAERKE_EFFEKTE = 0.9;     // 0 bis 1
 const TEMPO_FALSCH = 0.6;            // falsches Produkt: Klick tiefer und langsamer
 // Lautsprecher-Knopf oben rechts (Ton an/aus, auch mit Taste M)
 const TON_KNOPF = { x: 1046, y: 26, r: 22 };
+// Neustart-Knopf im Spiel (Kreispfeil), links neben dem Lautsprecher
+const NEUSTART_KNOPF = { x: 994, y: 26, r: 22 };
+// Grosser Button auf Start-, Sticker- und Endbildschirm
+const BUTTON = { hoehe: 66, polster: 44, schrift: 32, farbe: '#e76f51', farbeHover: '#d65a3c' };
 
 const SCHRIFT = '"Comic Sans MS", "Chalkboard SE", "Marker Felt", sans-serif';
 
@@ -187,9 +199,10 @@ function schalteTon() {
   if (tonAn) starteMusik(); else musik.pause();
 }
 
-function aufTonKnopf(x, y) {
-  return Math.hypot(x - TON_KNOPF.x, y - TON_KNOPF.y) <= TON_KNOPF.r;
-}
+// Treffer auf einen runden Knopf (etwas grösser als gezeichnet, für Finger)
+const aufKnopf = (k, x, y) => Math.hypot(x - k.x, y - k.y) <= k.r + 6;
+const aufTonKnopf = (x, y) => aufKnopf(TON_KNOPF, x, y);
+const aufNeustartKnopf = (x, y) => zustand === 'spiel' && aufKnopf(NEUSTART_KNOPF, x, y);
 
 // Ersatzfarbe aus dem Namen ableiten (immer gleich pro Name)
 function ersatzFarbe(name) {
@@ -364,14 +377,23 @@ function mausPosition(e) {
 
 canvas.addEventListener('pointermove', e => {
   maus = mausPosition(e);
-  const klickbar = zustand !== 'spiel' || produktBei(maus.x, maus.y) || aufTonKnopf(maus.x, maus.y);
+  const klickbar = zustand !== 'spiel' || produktBei(maus.x, maus.y)
+    || aufTonKnopf(maus.x, maus.y) || aufNeustartKnopf(maus.x, maus.y);
   canvas.style.cursor = klickbar ? 'pointer' : 'default';
 });
 
+// Finger weg → keine «Hover»-Vergrösserung mehr; iOS erlaubt Ton erst hier
+canvas.addEventListener('pointerup', e => {
+  if (e.pointerType !== 'mouse') maus = { x: -1, y: -1 };
+  starteMusik();
+});
+
 canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
   maus = mausPosition(e);
   if (aufTonKnopf(maus.x, maus.y)) { schalteTon(); return; }
   starteMusik();
+  if (aufNeustartKnopf(maus.x, maus.y)) { spieleEffekt('klick'); starteLevel(levelNr); return; }
   if (zustand === 'spiel') {
     if (level.fertigSeit >= 0) return;
     const p = produktBei(maus.x, maus.y);
@@ -614,8 +636,30 @@ function zeichneKopfzeile() {
     textMitRand(`${Math.ceil(level.restZeit)} s`, b.x + b.breite / 2, b.y + b.hoehe / 2 + 1, 16);
   }
 
-  // Hinweis unten links
-  textMitRand('Leertaste = Level neu starten', 150, HOEHE - 20, 16);
+}
+
+// Kreispfeil-Knopf: startet das Level neu
+function zeichneNeustartKnopf() {
+  const { x, y, r } = NEUSTART_KNOPF;
+  ctx.save();
+  ctx.fillStyle = aufNeustartKnopf(maus.x, maus.y) ? '#ffe9a8' : 'rgba(255,255,255,0.9)';
+  ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // Pfeilbogen
+  const rb = 10, ende = Math.PI * 1.6;
+  ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(x, y, rb, 0, ende); ctx.stroke();
+  // Pfeilspitze am Ende des Bogens, in Laufrichtung
+  const px = x + rb * Math.cos(ende), py = y + rb * Math.sin(ende);
+  const tx = -Math.sin(ende), ty = Math.cos(ende);    // Richtung
+  const nx = Math.cos(ende), ny = Math.sin(ende);     // quer dazu
+  ctx.fillStyle = '#2b2b2b';
+  ctx.beginPath();
+  ctx.moveTo(px + tx * 7, py + ty * 7);
+  ctx.lineTo(px + nx * 6 - tx * 2, py + ny * 6 - ty * 2);
+  ctx.lineTo(px - nx * 6 - tx * 2, py - ny * 6 - ty * 2);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
 }
 
 function zeichneKonfetti() {
@@ -641,10 +685,23 @@ function zeichnePanel(x, y, b, h) {
   ctx.restore();
 }
 
-function blinkText(text, y) {
+// Grosser, leicht pulsierender Button (Tippen irgendwo auf den Bildschirm geht auch)
+function zeichneButton(text, y) {
   ctx.save();
-  ctx.globalAlpha = 0.6 + 0.4 * Math.sin(zeit * 5);
-  textMitRand(text, BREITE / 2, y, 28, '#fff');
+  ctx.font = `bold ${BUTTON.schrift}px ${SCHRIFT}`;
+  const b = ctx.measureText(text).width + BUTTON.polster * 2, h = BUTTON.hoehe;
+  const x = BREITE / 2 - b / 2;
+  const hover = maus.x >= x && maus.x <= x + b && maus.y >= y - h / 2 && maus.y <= y + h / 2;
+  const s = 1 + 0.04 * Math.sin(zeit * 4);
+  ctx.translate(BREITE / 2, y); ctx.scale(s, s); ctx.translate(-BREITE / 2, -y);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';                       // Schatten
+  rundesRechteck(x, y - h / 2 + 5, b, h, h / 2); ctx.fill();
+  ctx.fillStyle = hover ? BUTTON.farbeHover : BUTTON.farbe;
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
+  rundesRechteck(x, y - h / 2, b, h, h / 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, BREITE / 2, y + 2);
   ctx.restore();
 }
 
@@ -659,7 +716,7 @@ function zeichneStartbildschirm() {
   });
   textMitRand('Einkaufszettel', BREITE / 2, 190 + Math.sin(zeit * 2) * 6, 96, '#ffe066');
   textMitRand('Finde alle Sachen vom Zettel im Regal!', BREITE / 2, 300, 32);
-  blinkText('Klicke zum Start', 620);
+  zeichneButton('Start', 620);
 }
 
 function zeichneStickerBildschirm() {
@@ -680,8 +737,7 @@ function zeichneStickerBildschirm() {
   ctx.restore();
 
   textMitRand('Du bekommst einen Sticker!', BREITE / 2, 510, 26, '#fff');
-  const weiterText = levelNr < LEVELS.length - 1 ? 'Leertaste oder Klick: weiter' : 'Leertaste oder Klick: zum Schluss';
-  blinkText(weiterText, 570);
+  zeichneButton('Weiter', 570);
   zeichneKonfetti();
 }
 
@@ -692,7 +748,7 @@ function zeichneZeitUm() {
   textMitRand('Die Zeit ist um!', BREITE / 2, 260, 54, '#ffe066');
   textMitRand(`Du hast ${level.gesammelt.size} von ${level.daten.zettel.length} gefunden.`, BREITE / 2, 340, 28);
   textMitRand('Kein Problem – probier es nochmal!', BREITE / 2, 390, 28);
-  blinkText('Leertaste oder Klick: nochmal', 465);
+  zeichneButton('Nochmal versuchen', 465);
 }
 
 function zeichneEndbildschirm() {
@@ -709,7 +765,7 @@ function zeichneEndbildschirm() {
     ctx.restore();
     textMitRand(L.titel, x, 510, 24);
   });
-  blinkText('Leertaste oder Klick: nochmal spielen', 620);
+  zeichneButton('Nochmal spielen', 620);
   zeichneKonfetti();
 }
 
@@ -750,6 +806,7 @@ function zeichne() {
     zeichneWagen();
     zeichneHaekchenAmProdukt();
     zeichneFluege();
+    zeichneNeustartKnopf();
   }
   zeichneTonKnopf();
 }
